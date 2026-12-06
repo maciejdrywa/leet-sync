@@ -1,6 +1,7 @@
 import {getValidGithubSession} from "@/features/auth/github/githubSession.service.ts";
 import {getSelectedRepository} from "@/features/repositories/repositories.storage.ts";
 import {GithubApiError, githubApiRequest} from "@/infrastructure/github/githubApi.client.ts";
+import {buildSyncTarget} from "@/features/sync/syncPath.ts";
 
 type GithubFile = {
     type: string;
@@ -24,7 +25,10 @@ async function getFileSha(accessToken: string, requestUrl: string): Promise<stri
     }
 }
 
-export async function syncWithGithub(content: string, fileName: string, extension: string): Promise<void> {
+export async function syncWithGithub(content: string, rawFileName: string, extension: string): Promise<void> {
+    // Validate untrusted input before any network or storage access.
+    const {fileName, path} = buildSyncTarget(rawFileName, extension);
+
     const session = await getValidGithubSession();
 
     if (!session) {
@@ -38,13 +42,12 @@ export async function syncWithGithub(content: string, fileName: string, extensio
     }
 
     const repositoryPath = selectedRepository.fullName.split("/").map(encodeURIComponent).join("/");
-    const path = `${fileName}${extension}`.split("/").map(encodeURIComponent).join("/");
     const requestUrl = `/repos/${repositoryPath}/contents/${path}`;
 
     const sha = await getFileSha(session.accessToken, requestUrl);
     const bytes = new TextEncoder().encode(content);
     const encodedContent = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
-    const commitMessage = `${fileName}`;
+    const commitMessage = fileName;
 
     await githubApiRequest(requestUrl, session.accessToken, {
         method: "PUT",

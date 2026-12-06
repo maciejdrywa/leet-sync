@@ -50,3 +50,7 @@ export const LEETCODE_LANGUAGE_EXTENSIONS: Record<string, string> = {
     react: ".jsx",
     vanillajs: ".js",
 };
+
+export function isSupportedExtension(extension: string): boolean {
+    return Object.values(LEETCODE_LANGUAGE_EXTENSIONS).includes(extension);
+}
