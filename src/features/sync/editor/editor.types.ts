@@ -1,18 +1,3 @@
-export type EditorContent = {
-    code: string;
-    language: string;
-    extension: string;
-}
-
-export type MonacoModel = {
-    uri: {
-        toString(): string;
-    };
-    getValue(): string;
-    getLanguageId(): string;
-};
-
-
 export const LEETCODE_LANGUAGE_EXTENSIONS: Record<string, string> = {
     // Programming languages
     c: ".c",

@@ -3,6 +3,10 @@ import type {BackgroundRequest} from "./message.types.ts";
 // GitHub "owner/repo" format: letters, digits, "-", "_" and "." only.
 const REPOSITORY_FULL_NAME_PATTERN = /^[\w.-]+\/[\w.-]+$/;
 
+// LeetCode problem slug, e.g. "two-sum".
+const TITLE_SLUG_PATTERN = /^[a-z0-9-]+$/;
+const MAX_TITLE_SLUG_LENGTH = 100;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -27,7 +31,6 @@ export function parseBackgroundRequest(value: unknown): BackgroundRequest | null
         case "LOGOUT":
         case "FETCH_GITHUB_REPOSITORIES":
         case "FETCH_LEETCODE_STATS":
-        case "GET_LEETCODE_EDITOR_DATA":
             return {type: value.type};
 
         case "CREATE_GITHUB_REPOSITORY": {
@@ -59,17 +62,15 @@ export function parseBackgroundRequest(value: unknown): BackgroundRequest | null
 
             if (
                 !isRecord(data) ||
-                typeof data.content !== "string" ||
-                !isNonEmptyString(data.fileName) ||
-                !isNonEmptyString(data.extension)
+                typeof data.titleSlug !== "string" ||
+                data.titleSlug.length > MAX_TITLE_SLUG_LENGTH ||
+                !TITLE_SLUG_PATTERN.test(data.titleSlug) ||
+                !isNonEmptyString(data.fileName)
             ) {
                 return null;
             }
 
-            return {
-                type: value.type,
-                data: {content: data.content, fileName: data.fileName, extension: data.extension},
-            };
+            return {type: value.type, data: {titleSlug: data.titleSlug, fileName: data.fileName}};
         }
 
         default:

@@ -75,7 +75,7 @@ chrome.runtime.onMessage.addListener((rawRequest: unknown, sender, sendResponse)
         return rejectRequest(sendResponse, "Request not allowed for this sender");
     }
 
-    handleRequest(request, sender)
+    handleRequest(request)
         .then(sendResponse)
         .catch(error => {
             sendResponse({
@@ -87,7 +87,7 @@ chrome.runtime.onMessage.addListener((rawRequest: unknown, sender, sendResponse)
     return true;
 })
 
-async function handleRequest(request: BackgroundRequest, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse<unknown>> {
+async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse<unknown>> {
     switch (request.type) {
         case "LOAD_AUTH_STATE":
         case "GITHUB_LOGIN":
@@ -100,7 +100,6 @@ async function handleRequest(request: BackgroundRequest, sender: chrome.runtime.
         case "SYNC_WITH_GITHUB":
             return await githubHandler(request);
         case "FETCH_LEETCODE_STATS":
-        case "GET_LEETCODE_EDITOR_DATA":
-            return await leetcodeHandler(request, sender);
+            return await leetcodeHandler(request);
     }
 }

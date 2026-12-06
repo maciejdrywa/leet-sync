@@ -3,7 +3,6 @@ import {Check, LoaderCircle, Upload} from "lucide-react";
 import {useEffect, useState} from "react";
 import {motion, useReducedMotion} from "motion/react";
 import type {BackgroundRequest, BackgroundResponse} from "@/shared/messaging/message.types.ts";
-import type {EditorContent} from "@/features/sync/editor/editor.types.ts";
 
 export default function SyncButton() {
     const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
@@ -16,13 +15,17 @@ export default function SyncButton() {
         return () => window.clearTimeout(timer);
     }, [status]);
 
-    function getProblemTitle(): string {
+    function getTitleSlug(): string {
         const slug = window.location.pathname.split("/")[2];
 
         if (!slug) {
             throw new Error("Problem slug not found");
         }
 
+        return slug;
+    }
+
+    function getProblemTitle(slug: string): string {
         const element = document.querySelector<HTMLAnchorElement>(
             `a[href="/problems/${slug}/"]`
         );
@@ -40,20 +43,13 @@ export default function SyncButton() {
 
         setStatus("loading");
         try {
-            const response: BackgroundResponse<EditorContent> = await chrome.runtime.sendMessage({
-                type: "GET_LEETCODE_EDITOR_DATA"
-            } satisfies BackgroundRequest);
-
-            if (!response.ok) {
-                throw new Error(response.error);
-            }
+            const titleSlug = getTitleSlug();
 
             const syncResponse: BackgroundResponse<null> = await chrome.runtime.sendMessage({
                 type: "SYNC_WITH_GITHUB",
                 data: {
-                    content: response.data.code,
-                    fileName: getProblemTitle(),
-                    extension: response.data.extension
+                    titleSlug,
+                    fileName: getProblemTitle(titleSlug)
                 }
             } satisfies BackgroundRequest);
 

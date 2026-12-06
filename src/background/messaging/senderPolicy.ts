@@ -18,7 +18,6 @@ const EXTENSION_PAGE_REQUESTS: ReadonlySet<RequestType> = new Set<RequestType>([
 // Requests the content script on a LeetCode problem page may send.
 const CONTENT_SCRIPT_REQUESTS: ReadonlySet<RequestType> = new Set<RequestType>([
     "LOAD_AUTH_STATE",
-    "GET_LEETCODE_EDITOR_DATA",
     "SYNC_WITH_GITHUB",
 ]);
 
