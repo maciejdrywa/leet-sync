@@ -51,6 +51,28 @@ export function getSenderContext(sender: chrome.runtime.MessageSender): SenderCo
     return null;
 }
 
+/**
+ * A content script may only act on the problem shown in its own tab. This stops a crafted
+ * message from syncing (or probing) a different problem than the page the user is on.
+ */
+export function isTitleSlugFromSenderTab(titleSlug: string, sender: chrome.runtime.MessageSender): boolean {
+    // `sender.url` can keep the address from page load, so after LeetCode's in-page navigation
+    // (next/previous problem arrows) it is stale. The tab URL follows history changes.
+    const currentUrl = sender.tab?.url;
+
+    if (!currentUrl) {
+        return false;
+    }
+
+    try {
+        const [, section, slug] = new URL(currentUrl).pathname.split("/");
+
+        return section === "problems" && slug === titleSlug;
+    } catch {
+        return false;
+    }
+}
+
 export function isRequestAllowed(type: RequestType, context: SenderContext): boolean {
     return context === "extension-page"
         ? EXTENSION_PAGE_REQUESTS.has(type)

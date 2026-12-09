@@ -34,7 +34,6 @@ export type BackgroundRequest =
         type: "SYNC_WITH_GITHUB"
         data: {
             titleSlug: string
-            fileName: string
         }
     };
 

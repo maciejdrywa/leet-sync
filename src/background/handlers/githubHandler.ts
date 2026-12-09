@@ -32,7 +32,7 @@ export async function githubHandler(request: BackgroundRequest): Promise<Backgro
             };
         }
         case "SYNC_WITH_GITHUB": {
-            await syncAcceptedSubmission(request.data.titleSlug, request.data.fileName);
+            await syncAcceptedSubmission(request.data.titleSlug);
 
             try {
                 await getLeetStats(true);

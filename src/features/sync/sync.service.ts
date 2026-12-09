@@ -4,6 +4,10 @@ import {GithubApiError, githubApiRequest} from "@/infrastructure/github/githubAp
 import {buildSyncTarget} from "@/features/sync/syncPath.ts";
 import {isConflictError, toSyncError} from "@/features/sync/syncErrors.ts";
 import {fetchLatestAcceptedSubmission} from "@/features/sync/submission/submission.service.ts";
+import {fetchProblemStatus} from "@/features/sync/problem/problem.service.ts";
+import {NOT_SOLVED_ERROR} from "@/shared/messaging/message.errors.ts";
+import {NoAcceptedSubmissionError} from "@/features/sync/submission/submission.parsers.ts";
+import type {AcceptedSubmission} from "@/features/sync/submission/submission.types.ts";
 
 type GithubFile = {
     type: string;
@@ -66,14 +70,42 @@ async function putFileWithRetry(
     }
 }
 
+// Best-effort guard against overlapping syncs of one problem. It is not durable state:
+// it may be lost when the service worker restarts, which is acceptable for a short-lived lock.
+const inFlightSyncs = new Set<string>();
+
 /**
- * Fetches the latest accepted submission of the problem and writes it to GitHub.
+ * Verifies with LeetCode that the problem is solved, then writes its latest accepted submission to GitHub.
+ * The file name comes from LeetCode, never from the caller, so page content cannot choose the path.
  * Shared entry point for manual (and future automatic) sync.
  */
-export async function syncAcceptedSubmission(titleSlug: string, fileName: string): Promise<void> {
-    const {code, extension} = await fetchLatestAcceptedSubmission(titleSlug);
+export async function syncAcceptedSubmission(titleSlug: string): Promise<void> {
+    if (inFlightSyncs.has(titleSlug)) {
+        throw new Error("Sync already in progress");
+    }
 
-    await syncWithGithub(code, fileName, extension);
+    inFlightSyncs.add(titleSlug);
+
+    try {
+        const problem = await fetchProblemStatus(titleSlug);
+
+        if (!problem.solved) {
+            throw new Error(NOT_SOLVED_ERROR);
+        }
+
+        let submission: AcceptedSubmission;
+
+        try {
+            submission = await fetchLatestAcceptedSubmission(titleSlug);
+        } catch (error) {
+            // No Accepted submission means the problem is not solved, whatever the status field said.
+            throw error instanceof NoAcceptedSubmissionError ? new Error(NOT_SOLVED_ERROR) : error;
+        }
+
+        await syncWithGithub(submission.code, `${problem.frontendId}. ${problem.title}`, submission.extension);
+    } finally {
+        inFlightSyncs.delete(titleSlug);
+    }
 }
 
 export async function syncWithGithub(content: string, rawFileName: string, extension: string): Promise<void> {

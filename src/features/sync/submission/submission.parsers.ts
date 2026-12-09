@@ -6,6 +6,14 @@ import {
 
 export const ACCEPTED_STATUS = "Accepted";
 
+/** The problem has no Accepted submission, i.e. the user has not solved it. */
+export class NoAcceptedSubmissionError extends Error {
+    constructor() {
+        super("No accepted submission found for this problem");
+        this.name = "NoAcceptedSubmissionError";
+    }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -49,7 +57,7 @@ export function pickLatestAcceptedId(submissions: readonly SubmissionSummary[]):
         .map(submission => submission.id);
 
     if (acceptedIds.length === 0) {
-        throw new Error("No accepted submission found for this problem");
+        throw new NoAcceptedSubmissionError();
     }
 
     return Math.max(...acceptedIds);

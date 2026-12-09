@@ -5,7 +5,7 @@ import {leetcodeHandler} from "@/background/handlers/leetcodeHandler.ts";
 import {removeLeetCodeSession, saveLeetCodeSession} from "@/features/auth/leetcode/leetcodeSession.storage.ts";
 import {getUserStatus} from "@/features/auth/leetcode/leetcodeUser.service.ts";
 import {parseBackgroundRequest} from "@/shared/messaging/message.guards.ts";
-import {getSenderContext, isRequestAllowed} from "./messaging/senderPolicy.ts";
+import {getSenderContext, isRequestAllowed, isTitleSlugFromSenderTab} from "./messaging/senderPolicy.ts";
 
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -73,6 +73,14 @@ chrome.runtime.onMessage.addListener((rawRequest: unknown, sender, sendResponse)
 
     if (!isRequestAllowed(request.type, senderContext)) {
         return rejectRequest(sendResponse, "Request not allowed for this sender");
+    }
+
+    if (
+        senderContext === "leetcode-content-script" &&
+        request.type === "SYNC_WITH_GITHUB" &&
+        !isTitleSlugFromSenderTab(request.data.titleSlug, sender)
+    ) {
+        return rejectRequest(sendResponse, "Problem does not match the sender tab");
     }
 
     handleRequest(request)

@@ -15,6 +15,10 @@ function isNonEmptyString(value: unknown): value is string {
     return typeof value === "string" && value.trim().length > 0;
 }
 
+function isTitleSlug(value: unknown): value is string {
+    return typeof value === "string" && value.length <= MAX_TITLE_SLUG_LENGTH && TITLE_SLUG_PATTERN.test(value);
+}
+
 /**
  * Validates an untrusted message at runtime and returns a freshly built, typed request.
  * Unknown types, missing or wrongly typed fields yield `null`. Extra fields are dropped.
@@ -60,17 +64,12 @@ export function parseBackgroundRequest(value: unknown): BackgroundRequest | null
         case "SYNC_WITH_GITHUB": {
             const data = value.data;
 
-            if (
-                !isRecord(data) ||
-                typeof data.titleSlug !== "string" ||
-                data.titleSlug.length > MAX_TITLE_SLUG_LENGTH ||
-                !TITLE_SLUG_PATTERN.test(data.titleSlug) ||
-                !isNonEmptyString(data.fileName)
-            ) {
+            if (!isRecord(data) || !isTitleSlug(data.titleSlug)) {
                 return null;
             }
 
-            return {type: value.type, data: {titleSlug: data.titleSlug, fileName: data.fileName}};
+            // The file name is intentionally not accepted: the background derives it from LeetCode.
+            return {type: value.type, data: {titleSlug: data.titleSlug}};
         }
 
         default:

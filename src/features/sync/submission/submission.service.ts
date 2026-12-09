@@ -37,7 +37,7 @@ const SUBMISSION_DETAILS_QUERY = `
     }
 `;
 
-async function requestLeetcode(
+export async function requestLeetcode(
     sessionToken: string,
     document: string,
     variables: Record<string, string | number>,
@@ -53,7 +53,7 @@ async function requestLeetcode(
         if (error instanceof ClientError && (error.response.status === 401 || error.response.status === 403)) {
             throw new Error("LeetCode session expired. Reconnect LeetCode and try again", {cause: error});
         }
-        throw new Error("Failed to load the submission from LeetCode", {cause: error});
+        throw new Error("Failed to load data from LeetCode", {cause: error});
     }
 }
 
