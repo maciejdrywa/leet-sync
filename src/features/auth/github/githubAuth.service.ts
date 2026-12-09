@@ -1,9 +1,10 @@
 import {generateCodeChallenge, generateCodeVerifier} from "../utils/pkce.utils.ts";
-import {GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET} from "../../../shared/constants/constants.ts";
+import {GITHUB_CLIENT_ID} from "../../../shared/constants/constants.ts";
 import {getGithubUser} from "./githubUser.service.ts";
 import type {GithubSession, GithubTokenResponse} from "./githubAuth.types.ts";
 import {saveGithubSession} from "./githubSesion.storage.ts";
 import {buildGithubSession} from "./githubSession.service.ts";
+import {requestGithubToken} from "./githubToken.service.ts";
 
 
 export async function startGithubLogin(): Promise<GithubSession> {
@@ -56,39 +57,8 @@ export async function startGithubLogin(): Promise<GithubSession> {
 }
 
 async function exchangeCodeForTokenData(code: string, verifier: string): Promise<GithubTokenResponse> {
-    const tokenUrl = new URL("https://github.com/login/oauth/access_token");
-
-
-    const response = await fetch(tokenUrl.toString(), {
-        method: "POST",
-        headers: {
-            Accept: "application/json",
-        },
-        body: new URLSearchParams({
-            client_id: GITHUB_CLIENT_ID,
-            client_secret: GITHUB_CLIENT_SECRET,
-            code: code,
-            code_verifier: verifier,
-        })
-    })
-
-    if (!response.ok) {
-        throw new Error("Failed to exchange code for the access token");
-    }
-
-    const json = await response.json();
-
-    if (!json.access_token) {
-        throw new Error("Access token doesn't exist")
-    }
-
-    return {
-        accessToken: json.access_token,
-        expiresIn: json.expires_in,
-        refreshToken: json.refresh_token,
-        refreshTokenExpiresIn: json.refresh_token_expires_in,
-        scope: json.scope,
-        tokenType: json.token_type,
-    }
+    return requestGithubToken({
+        code: code,
+        code_verifier: verifier,
+    });
 }
-

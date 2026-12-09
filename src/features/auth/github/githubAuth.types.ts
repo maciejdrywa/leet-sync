@@ -1,8 +1,11 @@
+// Expiry fields are null/absent when the OAuth App has token expiration disabled:
+// such a token never expires. Sessions saved by older versions have all fields set,
+// or have null/missing ones (NaN is stored as null by chrome.storage).
 export type GithubSession = {
     accessToken: string;
-    expiresAt: number;
-    refreshToken: string;
-    refreshTokenExpiresAt: number;
+    expiresAt?: number | null;
+    refreshToken?: string | null;
+    refreshTokenExpiresAt?: number | null;
     scope: string;
     tokenType: string;
 
@@ -11,9 +14,9 @@ export type GithubSession = {
 
 export type GithubTokenResponse = {
     accessToken: string;
-    expiresIn: number;
-    refreshToken: string;
-    refreshTokenExpiresIn: number;
+    expiresIn: number | null;
+    refreshToken: string | null;
+    refreshTokenExpiresIn: number | null;
     scope: string;
     tokenType: string;
 }

@@ -1,17 +1,29 @@
 import type {GithubSession, GithubTokenResponse, GithubUser} from "./githubAuth.types.ts";
-import {getGithubSession, saveGithubSession} from "./githubSesion.storage.ts";
-import {GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET} from "../../../shared/constants/constants.ts";
-import {getGithubUser} from "./githubUser.service.ts";
+import {getGithubSession, removeGithubSession, saveGithubSession} from "./githubSesion.storage.ts";
+import {requestGithubToken} from "./githubToken.service.ts";
+import {
+    canRefreshSession,
+    computeExpiresAt,
+    GithubTokenError,
+    isAccessTokenUsable,
+    isDefinitiveRefreshRejection,
+} from "./githubToken.utils.ts";
 
+const EXPIRATION_BUFFER_MS = 60_000;
+const REFRESH_LOCK_NAME = "leetsync-github-token-refresh";
+
+// Dedupes concurrent callers inside one worker lifetime. It is lost when the worker is
+// suspended, which is why the refresh itself re-reads storage and uses a Web Lock.
+let refreshInFlight: Promise<GithubSession | null> | null = null;
 
 export function buildGithubSession(tokenData: GithubTokenResponse, userData: GithubUser): GithubSession {
     const now = Date.now();
 
     return {
         accessToken: tokenData.accessToken,
-        expiresAt: now + tokenData.expiresIn * 1000,
+        expiresAt: computeExpiresAt(now, tokenData.expiresIn),
         refreshToken: tokenData.refreshToken,
-        refreshTokenExpiresAt: now + tokenData.refreshTokenExpiresIn * 1000,
+        refreshTokenExpiresAt: computeExpiresAt(now, tokenData.refreshTokenExpiresIn),
         scope: tokenData.scope,
         tokenType: tokenData.tokenType,
 
@@ -28,61 +40,72 @@ export async function getValidGithubSession(): Promise<GithubSession | null> {
     }
 
     const now = Date.now();
-    const expirationBuffer = 60_000;
 
-    if (currentSession.accessToken && currentSession.expiresAt > now + expirationBuffer) {
+    if (isAccessTokenUsable(currentSession, now, EXPIRATION_BUFFER_MS)) {
         return currentSession;
     }
 
-    if (currentSession.refreshToken && currentSession.refreshTokenExpiresAt > now + expirationBuffer) {
-        return refreshAccessToken(currentSession.refreshToken);
+    if (!canRefreshSession(currentSession, now, EXPIRATION_BUFFER_MS)) {
+        return null;
     }
 
-    return null
-}
-
-
-export async function refreshAccessToken(refreshToken: string): Promise<GithubSession> {
-    const tokenData = await refreshRequest(refreshToken);
-    const userData = await getGithubUser(tokenData.accessToken);
-
-    const githubSession = buildGithubSession(tokenData, userData);
-
-    await saveGithubSession(githubSession);
-
-    return githubSession;
-}
-
-async function refreshRequest(refreshToken: string): Promise<GithubTokenResponse> {
-    const response = await fetch("https://github.com/login/oauth/access_token", {
-        method: "POST",
-        headers: {
-            Accept: "application/json",
-        },
-        body: new URLSearchParams({
-            client_id: GITHUB_CLIENT_ID,
-            client_secret: GITHUB_CLIENT_SECRET,
-            grant_type: "refresh_token",
-            refresh_token: refreshToken
-        })
+    refreshInFlight ??= runExclusiveRefresh().finally(() => {
+        refreshInFlight = null;
     });
 
-    if (!response.ok) {
-        throw new Error("Failed to refresh access token");
+    return refreshInFlight;
+}
+
+// The Web Lock also serializes popup/worker contexts, not only callers of this module.
+async function runExclusiveRefresh(): Promise<GithubSession | null> {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+        return navigator.locks.request(REFRESH_LOCK_NAME, refreshStoredSession);
     }
 
-    const json = await response.json();
+    return refreshStoredSession();
+}
 
-    if (!json.access_token) {
-        throw new Error("Access token doesn't exist")
+async function refreshStoredSession(): Promise<GithubSession | null> {
+    // Re-read: another context (or this worker before a restart) may already have refreshed.
+    const storedSession = await getGithubSession();
+
+    if (!storedSession) {
+        return null;
     }
 
-    return {
-        accessToken: json.access_token,
-        expiresIn: json.expires_in,
-        refreshToken: json.refresh_token,
-        refreshTokenExpiresIn: json.refresh_token_expires_in,
-        scope: json.scope,
-        tokenType: json.token_type,
+    const now = Date.now();
+
+    if (isAccessTokenUsable(storedSession, now, EXPIRATION_BUFFER_MS)) {
+        return storedSession;
     }
+
+    if (!storedSession.refreshToken || !canRefreshSession(storedSession, now, EXPIRATION_BUFFER_MS)) {
+        return null;
+    }
+
+    let tokenData: GithubTokenResponse;
+
+    try {
+        tokenData = await requestGithubToken({
+            grant_type: "refresh_token",
+            refresh_token: storedSession.refreshToken,
+        });
+    } catch (error) {
+        if (isDefinitiveRefreshRejection(error)) {
+            await removeGithubSession();
+
+            return null;
+        }
+
+        // Transient or malformed response: keep the session so a later call can retry.
+        throw error instanceof GithubTokenError ? error : new Error("Failed to refresh GitHub session");
+    }
+
+    // Refresh tokens are single use: persist the new pair before doing anything else.
+    // The GitHub user does not change on refresh, so the stored one is reused.
+    const refreshedSession = buildGithubSession(tokenData, storedSession.user);
+
+    await saveGithubSession(refreshedSession);
+
+    return refreshedSession;
 }
