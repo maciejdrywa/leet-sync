@@ -1,12 +1,12 @@
-import {getGithubSession, removeGithubSession} from "./github/githubSesion.storage.ts";
-import {getLeetCodeSession, removeLeetCodeSession} from "./leetcode/leetcodeSession.storage.ts";
+import {getGithubSession} from "./github/githubSesion.storage.ts";
+import {getLeetCodeSession} from "./leetcode/leetcodeSession.storage.ts";
+import {disconnectGithub, disconnectLeetCode} from "./disconnect.service.ts";
 import type {AuthState} from "./auth.types.ts";
 import type {GithubSession} from "./github/githubAuth.types.ts";
 import {getValidGithubSession} from "./github/githubSession.service.ts";
 
 export async function logoutAll(): Promise<void> {
-    await removeGithubSession();
-    await removeLeetCodeSession();
+    await Promise.all([disconnectGithub(), disconnectLeetCode()]);
 }
 
 
@@ -20,9 +20,8 @@ export async function loadSavedAuthState(): Promise<AuthState> {
     }
 }
 
-// A transient refresh failure must not look like a logout: the popup clears the selected
-// repository when GitHub is disconnected. Fall back to the stored session; the next real
-// API call retries the refresh and reports its own error.
+// A transient refresh failure must not look like a logout. Fall back to the stored session;
+// the next real API call retries the refresh and reports its own error.
 async function loadGithubSessionForState(): Promise<GithubSession | null> {
     try {
         return await getValidGithubSession();

@@ -2,8 +2,9 @@ import type {BackgroundRequest, BackgroundResponse} from "../shared/messaging/me
 import {authHandler} from "./handlers/authHandler.ts";
 import {githubHandler} from "./handlers/githubHandler.ts";
 import {leetcodeHandler} from "@/background/handlers/leetcodeHandler.ts";
-import {removeLeetCodeSession, saveLeetCodeSession} from "@/features/auth/leetcode/leetcodeSession.storage.ts";
+import {saveLeetCodeSession} from "@/features/auth/leetcode/leetcodeSession.storage.ts";
 import {getUserStatus} from "@/features/auth/leetcode/leetcodeUser.service.ts";
+import {disconnectLeetCode} from "@/features/auth/disconnect.service.ts";
 import {parseBackgroundRequest} from "@/shared/messaging/message.guards.ts";
 import {getSenderContext, isRequestAllowed, isTitleSlugFromSenderTab} from "./messaging/senderPolicy.ts";
 
@@ -29,7 +30,7 @@ chrome.cookies.onChanged.addListener(({cookie, removed, cause}) => {
     leetcodeSessionUpdate = leetcodeSessionUpdate
         .then(async () => {
             if (removed || !cookie.value) {
-                await removeLeetCodeSession();
+                await disconnectLeetCode();
                 return;
             }
 

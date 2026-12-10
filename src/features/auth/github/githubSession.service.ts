@@ -1,6 +1,7 @@
 import type {GithubSession, GithubTokenResponse, GithubUser} from "./githubAuth.types.ts";
-import {getGithubSession, removeGithubSession, saveGithubSession} from "./githubSesion.storage.ts";
+import {getGithubSession, saveGithubSession} from "./githubSesion.storage.ts";
 import {requestGithubToken} from "./githubToken.service.ts";
+import {disconnectGithub} from "../disconnect.service.ts";
 import {
     canRefreshSession,
     computeExpiresAt,
@@ -46,6 +47,7 @@ export async function getValidGithubSession(): Promise<GithubSession | null> {
     }
 
     if (!canRefreshSession(currentSession, now, EXPIRATION_BUFFER_MS)) {
+        await disconnectGithub();
         return null;
     }
 
@@ -92,13 +94,20 @@ async function refreshStoredSession(): Promise<GithubSession | null> {
         });
     } catch (error) {
         if (isDefinitiveRefreshRejection(error)) {
-            await removeGithubSession();
+            await disconnectGithub();
 
             return null;
         }
 
         // Transient or malformed response: keep the session so a later call can retry.
         throw error instanceof GithubTokenError ? error : new Error("Failed to refresh GitHub session");
+    }
+
+    // A logout (or a new login) may have happened while GitHub was answering: do not undo it.
+    const latestSession = await getGithubSession();
+
+    if (latestSession?.refreshToken !== storedSession.refreshToken) {
+        return latestSession;
     }
 
     // Refresh tokens are single use: persist the new pair before doing anything else.
