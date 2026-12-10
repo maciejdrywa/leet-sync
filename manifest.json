@@ -15,8 +15,7 @@
   "permissions": [
     "storage",
     "identity",
-    "cookies",
-    "scripting"
+    "cookies"
   ],
 
   "host_permissions": [
