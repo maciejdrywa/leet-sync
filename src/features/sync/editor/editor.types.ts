@@ -1,18 +1,3 @@
-export type EditorContent = {
-    code: string;
-    language: string;
-    extension: string;
-}
-
-export type MonacoModel = {
-    uri: {
-        toString(): string;
-    };
-    getValue(): string;
-    getLanguageId(): string;
-};
-
-
 export const LEETCODE_LANGUAGE_EXTENSIONS: Record<string, string> = {
     // Programming languages
     c: ".c",
@@ -50,3 +35,7 @@ export const LEETCODE_LANGUAGE_EXTENSIONS: Record<string, string> = {
     react: ".jsx",
     vanillajs: ".js",
 };
+
+export function isSupportedExtension(extension: string): boolean {
+    return Object.values(LEETCODE_LANGUAGE_EXTENSIONS).includes(extension);
+}

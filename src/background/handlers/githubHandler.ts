@@ -1,6 +1,6 @@
 import type {BackgroundRequest, BackgroundResponse} from "../../shared/messaging/message.types.ts";
 import {createGithubRepository, fetchGithubRepositories} from "../../features/repositories/repositories.service.ts";
-import {syncWithGithub} from "@/features/sync/sync.service.ts";
+import {syncAcceptedSubmission} from "@/features/sync/sync.service.ts";
 import {fetchRecentSync} from "@/features/sync/recentSync.service.ts";
 import {getLeetStats} from "@/features/leetcodeStats/leetStats.service.ts";
 
@@ -32,7 +32,7 @@ export async function githubHandler(request: BackgroundRequest): Promise<Backgro
             };
         }
         case "SYNC_WITH_GITHUB": {
-            await syncWithGithub(request.data.content, request.data.fileName, request.data.extension);
+            await syncAcceptedSubmission(request.data.titleSlug);
 
             try {
                 await getLeetStats(true);

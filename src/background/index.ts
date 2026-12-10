@@ -2,8 +2,11 @@ import type {BackgroundRequest, BackgroundResponse} from "../shared/messaging/me
 import {authHandler} from "./handlers/authHandler.ts";
 import {githubHandler} from "./handlers/githubHandler.ts";
 import {leetcodeHandler} from "@/background/handlers/leetcodeHandler.ts";
-import {removeLeetCodeSession, saveLeetCodeSession} from "@/features/auth/leetcode/leetcodeSession.storage.ts";
+import {saveLeetCodeSession} from "@/features/auth/leetcode/leetcodeSession.storage.ts";
 import {getUserStatus} from "@/features/auth/leetcode/leetcodeUser.service.ts";
+import {disconnectLeetCode} from "@/features/auth/disconnect.service.ts";
+import {parseBackgroundRequest} from "@/shared/messaging/message.guards.ts";
+import {getSenderContext, isRequestAllowed, isTitleSlugFromSenderTab} from "./messaging/senderPolicy.ts";
 
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -27,7 +30,7 @@ chrome.cookies.onChanged.addListener(({cookie, removed, cause}) => {
     leetcodeSessionUpdate = leetcodeSessionUpdate
         .then(async () => {
             if (removed || !cookie.value) {
-                await removeLeetCodeSession();
+                await disconnectLeetCode();
                 return;
             }
 
@@ -48,9 +51,40 @@ chrome.cookies.onChanged.addListener(({cookie, removed, cause}) => {
 });
 
 
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+function rejectRequest(sendResponse: (response: BackgroundResponse<never>) => void, reason: string): false {
+    // Log only the reason, never the payload, which may contain code or tokens.
+    console.warn(`Rejected background message: ${reason}`);
+    sendResponse({ok: false, error: reason});
 
-    handleRequest(request, sender)
+    return false;
+}
+
+chrome.runtime.onMessage.addListener((rawRequest: unknown, sender, sendResponse) => {
+    const senderContext = getSenderContext(sender);
+
+    if (!senderContext) {
+        return rejectRequest(sendResponse, "Unauthorized sender");
+    }
+
+    const request = parseBackgroundRequest(rawRequest);
+
+    if (!request) {
+        return rejectRequest(sendResponse, "Invalid request");
+    }
+
+    if (!isRequestAllowed(request.type, senderContext)) {
+        return rejectRequest(sendResponse, "Request not allowed for this sender");
+    }
+
+    if (
+        senderContext === "leetcode-content-script" &&
+        request.type === "SYNC_WITH_GITHUB" &&
+        !isTitleSlugFromSenderTab(request.data.titleSlug, sender)
+    ) {
+        return rejectRequest(sendResponse, "Problem does not match the sender tab");
+    }
+
+    handleRequest(request)
         .then(sendResponse)
         .catch(error => {
             sendResponse({
@@ -62,7 +96,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
 })
 
-async function handleRequest(request: BackgroundRequest, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse<unknown>> {
+async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse<unknown>> {
     switch (request.type) {
         case "LOAD_AUTH_STATE":
         case "GITHUB_LOGIN":
@@ -75,7 +109,6 @@ async function handleRequest(request: BackgroundRequest, sender: chrome.runtime.
         case "SYNC_WITH_GITHUB":
             return await githubHandler(request);
         case "FETCH_LEETCODE_STATS":
-        case "GET_LEETCODE_EDITOR_DATA":
-            return await leetcodeHandler(request, sender);
+            return await leetcodeHandler(request);
     }
 }

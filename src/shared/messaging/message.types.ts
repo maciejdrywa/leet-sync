@@ -31,14 +31,9 @@ export type BackgroundRequest =
         type: "FETCH_LEETCODE_STATS"
     } |
     {
-        type: "GET_LEETCODE_EDITOR_DATA"
-    } |
-    {
         type: "SYNC_WITH_GITHUB"
         data: {
-            content: string
-            fileName: string
-            extension: string
+            titleSlug: string
         }
     };
 

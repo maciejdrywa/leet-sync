@@ -1,7 +1,10 @@
 import {useEffect, useState} from "react";
 import type {GithubRepository} from "../repositories.types.ts";
-import {getSelectedRepository, removeSelectedRepository, saveSelectedRepository} from "../repositories.storage.ts";
-import {useAuth} from "@/features/auth/contexts/useAuth.ts";
+import {
+    getSelectedRepository,
+    GITHUB_SELECTED_REPOSITORY_KEY,
+    saveSelectedRepository,
+} from "../repositories.storage.ts";
 
 
 export function useSelectedRepository() {
@@ -9,8 +12,6 @@ export function useSelectedRepository() {
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const { authState, authLoading} = useAuth();
 
     useEffect(() => {
         async function loadSelectedRepository() {
@@ -37,33 +38,20 @@ export function useSelectedRepository() {
         void loadSelectedRepository()
     }, [])
 
+    // The background clears the repository on disconnect; mirror that in the popup state.
     useEffect(() => {
-        if (authState.github || authLoading || loading) {
-            return;
-        }
+        function handleStorageChange(changes: Record<string, chrome.storage.StorageChange>, areaName: string) {
+            const change = changes[GITHUB_SELECTED_REPOSITORY_KEY];
 
-        async function deleteSelectedRepositoryData() {
-            try {
-                setUpdating(true);
-                setError(null);
-
-                await removeSelectedRepository();
+            if (areaName === "local" && change && change.newValue === undefined) {
                 setRepository(null);
             }
-            catch (error) {
-                setError(
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to delete selected repository data"
-                );
-            }
-            finally {
-                setUpdating(false);
-            }
         }
 
-        void deleteSelectedRepositoryData();
-    }, [authState.github, authLoading, loading]);
+        chrome.storage.onChanged.addListener(handleStorageChange);
+
+        return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+    }, [])
 
     async function setSelectedRepository(repository: GithubRepository) {
         try {
